@@ -1,8 +1,8 @@
 🚧 Work in Progress: This repository is currently under development. Expect incomplete features, breaking changes, and ongoing updates
 
-# HEMDesk — Biomedical CMMS
+# HEMDesk
 
-A hospital medical-equipment management system: one place to track every
+A hospital equipment management system: one place to track every
 device, take a malfunction complaint through to a confirmed repair, keep
 preventive maintenance on schedule, and report on all of it. Server-rendered
 Django, no separate frontend.
