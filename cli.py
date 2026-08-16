@@ -80,16 +80,47 @@ def _set_env_key(env_path: Path, key: str, value: str) -> None:
 
 
 @app.command()
-def init_workspace():
+def init_workspace(
+    keep_volume: bool = typer.Option(
+        False,
+        "--keep-volume",
+        help="Proceed even though a database volume already exists",
+    ),
+):
     """Create .env from .env.example with freshly generated secrets."""
     env_path = ROOT / ".env"
     if env_path.is_file():
         sys.exit(".env already exists — refusing to overwrite it.")
+    volume = _pgdata_volume()
+    if volume and not keep_volume:
+        sys.exit(
+            f"A database volume already exists: {volume}\n\n"
+            "PostgreSQL reads POSTGRES_PASSWORD only when it first creates\n"
+            "its data directory. That volume already has a password, and it\n"
+            "will reject the new one this command would generate.\n\n"
+            "To start over, which deletes everything in that database:\n"
+            f"    {_dev_compose()} down\n"
+            f"    docker volume rm {volume}\n"
+            "    uv run cli.py init-workspace\n\n"
+            "To keep the data:\n"
+            "    uv run cli.py init-workspace --keep-volume"
+        )
     shutil.copy(ROOT / ".env.example", env_path)
     _set_env_key(env_path, "ENVIRONMENT", "development")
+    generated = {}
     for key in ("SECRET_KEY", "POSTGRES_PASSWORD", "DEMO_PASSWORD"):
-        _set_env_key(env_path, key, _generate_secret())
+        generated[key] = _generate_secret()
+        _set_env_key(env_path, key, generated[key])
     print("Initialized .env with generated secrets.")
+    if volume:
+        print(
+            f"\n{volume} still uses the old password. Start the database,\n"
+            "then run this once to change it to the new one:\n\n"
+            "    uv run cli.py compose-up -d db\n"
+            f"    {_dev_compose()} exec db psql -U cmms -d postgres "
+            f"-c \"ALTER USER cmms WITH PASSWORD "
+            f"'{generated['POSTGRES_PASSWORD']}'\""
+        )
 
 
 @app.command()
@@ -184,6 +215,17 @@ def stack_deploy():
 def stack_rm():
     """Remove the production stack."""
     _run(f"docker stack rm {STACK_NAME}")
+
+
+def _pgdata_volume() -> str:
+    """The database volume's name, or "" when it does not exist.
+
+    Also "" when docker is unreachable — _capture swallows the error. That
+    is deliberate: preparing .env before installing docker stays possible.
+    """
+    return _capture(
+        f"docker volume inspect {STACK_NAME}_pgdata --format {{{{.Name}}}}"
+    )
 
 
 def _find_container(service: str) -> str:

@@ -30,7 +30,17 @@ def set_env(workspace, mode="development", extra=""):
     (workspace / ".env").write_text(f"ENVIRONMENT={mode}\n{extra}", encoding="utf-8")
 
 
-def test_init_workspace_generates_distinct_secrets(workspace, calls):
+@pytest.fixture
+def no_volume(monkeypatch):
+    monkeypatch.setattr(cli, "_capture", lambda cmd: "")
+
+
+@pytest.fixture
+def existing_volume(monkeypatch):
+    monkeypatch.setattr(cli, "_capture", lambda cmd: "hemdesk_pgdata")
+
+
+def test_init_workspace_generates_distinct_secrets(workspace, calls, no_volume):
     result = runner.invoke(cli.app, ["init-workspace"])
     assert result.exit_code == 0
     content = (workspace / ".env").read_text()
@@ -55,6 +65,38 @@ def test_generated_secrets_avoid_compose_metacharacters():
         assert len(secret) == 50
         for char in "$#&!":
             assert char not in secret
+
+
+def test_init_workspace_refuses_when_volume_exists(workspace, existing_volume):
+    result = runner.invoke(cli.app, ["init-workspace"])
+    assert result.exit_code != 0
+    assert "hemdesk_pgdata" in result.output
+    assert not (workspace / ".env").exists()
+
+
+def test_init_workspace_keep_volume_writes_env(workspace, existing_volume):
+    result = runner.invoke(cli.app, ["init-workspace", "--keep-volume"])
+    assert result.exit_code == 0
+    assert (workspace / ".env").exists()
+    password = dict(
+        line.split("=", 1)
+        for line in (workspace / ".env").read_text().strip().splitlines()
+        if "=" in line
+    )["POSTGRES_PASSWORD"]
+    assert f"ALTER USER cmms WITH PASSWORD '{password}'" in result.output
+
+
+def test_init_workspace_proceeds_without_volume(workspace, no_volume):
+    result = runner.invoke(cli.app, ["init-workspace"])
+    assert result.exit_code == 0
+    assert (workspace / ".env").exists()
+
+
+def test_pgdata_volume_asks_docker_for_the_stack_volume(monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli, "_capture", lambda cmd: asked.append(cmd) or "")
+    cli._pgdata_volume()
+    assert "docker volume inspect hemdesk_pgdata" in asked[0]
 
 
 def test_init_workspace_refuses_to_overwrite(workspace):
