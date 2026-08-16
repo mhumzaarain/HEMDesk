@@ -143,8 +143,11 @@ Two things to know in this mode:
 
 ## Checks
 
-- Tests: `uv run cli.py test` (or `uv run pytest`; needs the database
-  container running)
+- Tests: `uv run cli.py test` (needs the database container running). This
+  command passes your `.env` values to pytest. Running `uv run pytest`
+  directly does not — Django reads the database password from the
+  environment, so a bare pytest run falls back to a default password and
+  cannot connect.
 - Lint: `uv run cli.py lint`
 - Format: `uv run cli.py format`
 - Docs: `uv run mkdocs serve`

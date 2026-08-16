@@ -260,6 +260,22 @@ def test_test_passthrough_with_args(workspace, calls):
     assert calls[0][0] == "uv run pytest -k foo"
 
 
+def test_test_command_passes_env_file_values(workspace, calls):
+    set_env(workspace, extra="POSTGRES_PASSWORD=secret\n")
+    result = runner.invoke(cli.app, ["test"])
+    assert result.exit_code == 0
+    cmd, env = calls[0]
+    assert cmd == "uv run pytest"
+    assert env["POSTGRES_PASSWORD"] == "secret"
+
+
+def test_test_command_forwards_extra_args(workspace, calls):
+    set_env(workspace, extra="POSTGRES_PASSWORD=secret\n")
+    result = runner.invoke(cli.app, ["test", "-k", "cli"])
+    assert result.exit_code == 0
+    assert calls[0][0] == "uv run pytest -k cli"
+
+
 def test_compose_up_with_selected_services(workspace, calls):
     set_env(workspace)
     result = runner.invoke(cli.app, ["compose-up", "-d", "db", "ollama"])

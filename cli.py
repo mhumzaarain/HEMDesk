@@ -271,7 +271,13 @@ def db_restore(
 )
 def test(ctx: typer.Context):
     """Run the test suite."""
-    _run("uv run pytest" + (" " + " ".join(ctx.args) if ctx.args else ""))
+    # pytest does not go through manage.py, so nothing loads .env for it
+    # (see the comment in manage.py). Pass the values in ourselves, the
+    # way stack_deploy does — the settings modules read os.environ only.
+    _run(
+        "uv run pytest" + (" " + " ".join(ctx.args) if ctx.args else ""),
+        env=read_env_file(),
+    )
 
 
 @app.command()
