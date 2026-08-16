@@ -96,10 +96,10 @@ def test_pgdata_volume_asks_docker_for_the_stack_volume(monkeypatch):
     asked = []
     monkeypatch.setattr(cli, "_capture", lambda cmd: asked.append(cmd) or "")
     cli._pgdata_volume()
-    assert "docker volume inspect hemdesk_pgdata" in asked[0]
+    assert asked[0] == "docker volume inspect hemdesk_pgdata --format {{.Name}}"
 
 
-def test_init_workspace_refuses_to_overwrite(workspace):
+def test_init_workspace_refuses_to_overwrite(workspace, existing_volume):
     set_env(workspace)
     result = runner.invoke(cli.app, ["init-workspace"])
     assert result.exit_code != 0

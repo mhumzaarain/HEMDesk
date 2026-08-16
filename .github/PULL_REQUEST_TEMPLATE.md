@@ -10,7 +10,7 @@ Closes #
 
 ## Checklist
 
-- [ ] `uv run pytest` passes (full suite, against Postgres)
+- [ ] `uv run cli.py test` passes (full suite, against Postgres)
 - [ ] `uv run ruff check .` is clean
 - [ ] Migrations are included for any model change
 - [ ] New views/endpoints have role gating and tests

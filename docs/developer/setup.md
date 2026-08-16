@@ -44,7 +44,10 @@ five things, in this order:
    creates its data directory and never again, so an existing volume would
    reject the new password this command generates. The message names two ways
    forward: delete the volume and start with an empty database, or re-run with
-   `--keep-volume` and change the existing database's password to match.
+   `--keep-volume` and change the existing database's password to match. With
+   `--keep-volume`, any accounts already in that database keep their old
+   passwords — the new `DEMO_PASSWORD` written to `.env` does not apply to
+   them. Change one with `uv run cli.py manage changepassword admin`.
 3. **It copies `.env.example` to `.env`.**
 4. **It sets `ENVIRONMENT` to `development`.**
 5. **It replaces three placeholder values with freshly generated secrets** —

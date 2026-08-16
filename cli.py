@@ -119,7 +119,11 @@ def init_workspace(
             "    uv run cli.py compose-up -d db\n"
             f"    {_dev_compose()} exec db psql -U cmms -d postgres "
             f"-c \"ALTER USER cmms WITH PASSWORD "
-            f"'{generated['POSTGRES_PASSWORD']}'\""
+            f"'{generated['POSTGRES_PASSWORD']}'\"\n\n"
+            "Any accounts already in that database keep their old passwords —\n"
+            "the DEMO_PASSWORD just written to .env does not apply to them. To\n"
+            "change one, run:\n\n"
+            "    uv run cli.py manage changepassword admin"
         )
 
 
