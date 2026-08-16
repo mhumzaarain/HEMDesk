@@ -64,7 +64,7 @@ def _dev_compose() -> str:
 
 
 def _generate_secret(length: int = 50) -> str:
-    chars = "abcdefghijklmnopqrstuvwxyz0123456789!@%^*(-_=+)"
+    chars = "abcdefghijklmnopqrstuvwxyz0123456789@%^*(-_=+)"
     return "".join(secrets.choice(chars) for _ in range(length))
 
 

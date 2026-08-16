@@ -53,7 +53,8 @@ def test_generated_secrets_avoid_compose_metacharacters():
     for _ in range(20):
         secret = cli._generate_secret()
         assert len(secret) == 50
-        assert "$" not in secret and "#" not in secret and "&" not in secret
+        for char in "$#&!":
+            assert char not in secret
 
 
 def test_init_workspace_refuses_to_overwrite(workspace):
