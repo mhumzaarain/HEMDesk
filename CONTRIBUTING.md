@@ -24,7 +24,7 @@ Everything degrades gracefully when no LLM is reachable.
 ## Running checks
 
 ```bash
-uv run pytest        # full suite — needs the db container running
+uv run cli.py test   # full suite — needs the db container running
 uv run ruff check .  # lint (E, F, I — line length 88)
 ```
 

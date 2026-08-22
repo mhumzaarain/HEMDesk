@@ -34,25 +34,47 @@ password you pick yourself, edit `DEMO_PASSWORD` in `.env` *before* step 2.
 ## What `init-workspace` does
 
 `init-workspace` prepares your `.env` file. It is not just a file copy. It does
-four things, in this order:
+five things, in this order:
 
 1. **It checks whether `.env` already exists.** If it does, the command stops
    and changes nothing. It will never overwrite a configured environment, so it
    is safe to run by mistake.
-2. **It copies `.env.example` to `.env`.**
-3. **It sets `ENVIRONMENT` to `development`.**
-4. **It replaces three placeholder values with freshly generated secrets** —
+2. **It checks whether a database volume already exists.** If `hemdesk_pgdata`
+   is present, the command stops. PostgreSQL sets its password when it first
+   creates its data directory and never again, so an existing volume would
+   reject the new password this command generates. The message names two ways
+   forward: delete the volume and start with an empty database, or re-run with
+   `--keep-volume` and change the existing database's password to match. With
+   `--keep-volume`, any accounts already in that database keep their old
+   passwords — the new `DEMO_PASSWORD` written to `.env` does not apply to
+   them. Change one with `uv run cli.py manage changepassword admin`.
+3. **It copies `.env.example` to `.env`.**
+4. **It sets `ENVIRONMENT` to `development`.**
+5. **It replaces three placeholder values with freshly generated secrets** —
    `SECRET_KEY`, `POSTGRES_PASSWORD` and `DEMO_PASSWORD`. Each new value is 50
    random characters.
 
-Step 4 is the reason the command exists. `.env.example` is committed to the
+Step 5 is the reason the command exists. `.env.example` is committed to the
 repository, so its placeholder values are public. Generating real values at
 setup time means every developer's machine, and every deployment, gets its own
 secrets instead of the ones printed in the example file.
 
-The generated characters deliberately exclude `$`, `#` and quote marks. Those
-would either break how `.env` is read or be treated as a variable reference by
-Docker Compose.
+The generated characters deliberately exclude `$`, `#`, `!` and quote marks.
+Those would either break how `.env` is read, be treated as a variable
+reference by Docker Compose, or be changed by your shell when a command
+containing the password is pasted into it.
+
+### Why a volume may already exist
+
+Every checkout on your machine shares one database. `cli.py` always runs
+Docker with the project name `hemdesk`, so the folder you start the stack from
+decides only which `.env` supplies the password — not which database it
+reaches. A second clone, a git worktree, or a deleted `.env` therefore meets
+the database the first one created.
+
+If two checkouts disagree about `POSTGRES_PASSWORD`, only one of them can
+start the stack. Copy the `POSTGRES_PASSWORD` line between their `.env` files
+to make both work.
 
 ### What it does not do
 
@@ -143,8 +165,11 @@ Two things to know in this mode:
 
 ## Checks
 
-- Tests: `uv run cli.py test` (or `uv run pytest`; needs the database
-  container running)
+- Tests: `uv run cli.py test` (needs the database container running). This
+  command passes your `.env` values to pytest. Running `uv run pytest`
+  directly does not — Django reads the database password from the
+  environment, so a bare pytest run falls back to a default password and
+  cannot connect.
 - Lint: `uv run cli.py lint`
 - Format: `uv run cli.py format`
 - Docs: `uv run mkdocs serve`
@@ -174,3 +199,33 @@ workflow but is not one.
 ## Conventions
 
 For coding conventions and the pull request process, see [CONTRIBUTING.md on GitHub](https://github.com/mhumzaarain/HEMDesk/blob/main/CONTRIBUTING.md).
+
+## Troubleshooting
+
+### `password authentication failed for user "cmms"`
+
+The app cannot log in to the database, and the message appears as the stack
+starts. The database container looks healthy, because its health check
+connects locally, where no password is required.
+
+The database's password and the one in your `.env` disagree. This happens when
+a `.env` is created after the database volume — see
+[Why a volume may already exist](#why-a-volume-may-already-exist).
+
+To fix it while keeping your data, start the database and change its password
+to the one in your `.env`:
+
+```bash
+uv run cli.py compose-up -d db
+docker compose -f docker-compose.yml -f docker-compose.dev.yml -p hemdesk exec db \
+  psql -U cmms -d postgres -c "ALTER USER cmms WITH PASSWORD 'the value from .env'"
+```
+
+To fix it by starting with an empty database instead:
+
+```bash
+uv run cli.py compose-down
+docker volume rm hemdesk_pgdata
+uv run cli.py compose-up
+uv run cli.py manage seed_demo
+```

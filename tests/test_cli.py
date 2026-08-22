@@ -30,7 +30,17 @@ def set_env(workspace, mode="development", extra=""):
     (workspace / ".env").write_text(f"ENVIRONMENT={mode}\n{extra}", encoding="utf-8")
 
 
-def test_init_workspace_generates_distinct_secrets(workspace, calls):
+@pytest.fixture
+def no_volume(monkeypatch):
+    monkeypatch.setattr(cli, "_capture", lambda cmd: "")
+
+
+@pytest.fixture
+def existing_volume(monkeypatch):
+    monkeypatch.setattr(cli, "_capture", lambda cmd: "hemdesk_pgdata")
+
+
+def test_init_workspace_generates_distinct_secrets(workspace, calls, no_volume):
     result = runner.invoke(cli.app, ["init-workspace"])
     assert result.exit_code == 0
     content = (workspace / ".env").read_text()
@@ -53,10 +63,43 @@ def test_generated_secrets_avoid_compose_metacharacters():
     for _ in range(20):
         secret = cli._generate_secret()
         assert len(secret) == 50
-        assert "$" not in secret and "#" not in secret and "&" not in secret
+        for char in "$#&!":
+            assert char not in secret
 
 
-def test_init_workspace_refuses_to_overwrite(workspace):
+def test_init_workspace_refuses_when_volume_exists(workspace, existing_volume):
+    result = runner.invoke(cli.app, ["init-workspace"])
+    assert result.exit_code != 0
+    assert "hemdesk_pgdata" in result.output
+    assert not (workspace / ".env").exists()
+
+
+def test_init_workspace_keep_volume_writes_env(workspace, existing_volume):
+    result = runner.invoke(cli.app, ["init-workspace", "--keep-volume"])
+    assert result.exit_code == 0
+    assert (workspace / ".env").exists()
+    password = dict(
+        line.split("=", 1)
+        for line in (workspace / ".env").read_text().strip().splitlines()
+        if "=" in line
+    )["POSTGRES_PASSWORD"]
+    assert f"ALTER USER cmms WITH PASSWORD '{password}'" in result.output
+
+
+def test_init_workspace_proceeds_without_volume(workspace, no_volume):
+    result = runner.invoke(cli.app, ["init-workspace"])
+    assert result.exit_code == 0
+    assert (workspace / ".env").exists()
+
+
+def test_pgdata_volume_asks_docker_for_the_stack_volume(monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli, "_capture", lambda cmd: asked.append(cmd) or "")
+    cli._pgdata_volume()
+    assert asked[0] == "docker volume inspect hemdesk_pgdata --format {{.Name}}"
+
+
+def test_init_workspace_refuses_to_overwrite(workspace, existing_volume):
     set_env(workspace)
     result = runner.invoke(cli.app, ["init-workspace"])
     assert result.exit_code != 0
@@ -258,6 +301,22 @@ def test_test_passthrough_with_args(workspace, calls):
     result = runner.invoke(cli.app, ["test", "-k", "foo"])
     assert result.exit_code == 0
     assert calls[0][0] == "uv run pytest -k foo"
+
+
+def test_test_command_passes_env_file_values(workspace, calls):
+    set_env(workspace, extra="POSTGRES_PASSWORD=secret\n")
+    result = runner.invoke(cli.app, ["test"])
+    assert result.exit_code == 0
+    cmd, env = calls[0]
+    assert cmd == "uv run pytest"
+    assert env["POSTGRES_PASSWORD"] == "secret"
+
+
+def test_test_command_forwards_extra_args(workspace, calls):
+    set_env(workspace, extra="POSTGRES_PASSWORD=secret\n")
+    result = runner.invoke(cli.app, ["test", "-k", "cli"])
+    assert result.exit_code == 0
+    assert calls[0][0] == "uv run pytest -k cli"
 
 
 def test_compose_up_with_selected_services(workspace, calls):
